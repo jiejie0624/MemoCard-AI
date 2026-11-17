@@ -2575,46 +2575,7 @@ a[role="button"]:active {
 /* Home stacks several blocks (onboarding, review, note); the gap between them is
    structural, not a property of any one card. */
 .workspace-content > * + * { margin-top: 22px; }
-/* After the workspace card was removed, the session list still painted its own white
-   panel, which left a floating rectangle against the transparent thread. Both columns
-   now sit on the page surface and are separated by one hairline. */
-.chat-workspace { background: transparent; border: 0; box-shadow: none; border-radius: 0; }
-.chat-session-list { background: transparent; box-shadow: none; border-radius: 0; border-right: 1px solid var(--divider); }
-/* The conversation owns the page; history is a panel you open when you need it, not a
-   permanent column that shrinks the thread. */
-.chat-heading-actions { display: flex; align-items: center; gap: 14px; }
-.chat-workspace { grid-template-columns: 1fr; }
-.chat-workspace:has(.chat-session-list) { grid-template-columns: 300px minmax(0, 1fr); }
-/* History as a floating card: opening it never resizes the thread, so nothing on the
-   page moves while you look at your past chats. */
-.chat-workspace,
-.chat-workspace:has(.chat-session-list) { position: relative; grid-template-columns: minmax(0, 1fr); }
-.chat-session-list {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 5;
-  width: 300px;
-  max-height: 60vh;
-  overflow: auto;
-  padding: 14px;
-  background: rgba(255, 255, 255, .97);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 18px 44px rgba(40, 73, 120, .18);
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-}
-
-/* The composer stays reachable while the thread scrolls. */
-.chat-composer {
-  position: sticky;
-  bottom: 0;
-  z-index: 4;
-  background: rgba(255, 255, 255, .94);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
+/* The composer button and field elements */
 .composer-plus {
   align-self: end;
   width: 38px;
@@ -2629,19 +2590,7 @@ a[role="button"]:active {
   cursor: pointer;
 }
 .composer-plus:disabled { color: var(--text-tertiary); cursor: not-allowed; }
-.chat-composer { align-items: flex-end; }
-/* The thread is the page: no inner scroll box, no narrow column. Messages flow top to
-   bottom and the composer sits at the end of the flow. */
-.chat-workspace { display: block; }
-.chat-thread, .chat-message-list { max-height: none; overflow: visible; }
-.chat-composer { width: 100%; display: flex; align-items: flex-end; gap: 10px; }
-.chat-composer textarea { flex: 1 1 auto; min-width: 0; }
-.chat-composer .composer-plus { order: -1; }
-/* Chat layout, final pass: the transcript reads top to bottom, the page scrolls (not an
-   inner box), and the composer is one row with the field taking the free width. */
-.chat-message-list { display: flex; flex-direction: column; gap: 16px; max-height: none; overflow: visible; }
-.chat-thread { max-height: none; overflow: visible; }
-.chat-workspace { display: block; }
+
 .chat-composer {
   display: flex;
   flex-direction: row;
@@ -2653,27 +2602,22 @@ a[role="button"]:active {
   flex: 1 1 auto;
   min-width: 0;
   width: auto;
-  max-height: 180px;
+  max-height: 140px;
   overflow-y: auto;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  resize: none;
+  outline: none;
+  color: #293447;
+  font: inherit;
+  line-height: 1.55;
+  padding: 8px 4px;
 }
+.chat-composer textarea::placeholder { color: #a1aabd; }
 .chat-composer .composer-plus { order: -1; }
 .chat-composer > .primary-button { flex: 0 0 auto; }
-/* Composer: no helper text, no stray labels — one field, one plus, one send. Pinned to
-   the bottom of the viewport so it stays with you while the transcript scrolls. */
 .chat-composer > span { display: none; }
-.chat-composer {
-  position: sticky;
-  bottom: 16px;
-  z-index: 6;
-  padding: 10px;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, .96);
-  box-shadow: 0 12px 32px rgba(40, 73, 120, .12);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-}
-.chat-composer textarea { border: 0; background: transparent; box-shadow: none; }
 /* --- Typography, English vs Chinese ---------------------------------------
    Chinese glyphs form an even block on their own; Latin does not, so the English
    locale needs a slightly looser tracking and balanced line breaks, and labels need
@@ -2707,30 +2651,149 @@ html[lang="en"] .analytics-heading h1 {
    block compact is what makes the page read as calm as the Chinese one. */
 html[lang="en"] .auth-story h1 { font-size: clamp(34px, 4vw, 46px); }
 html[lang="en"] .auth-story p { max-width: 34ch; }
-/* The transcript sits on its own surface so it separates from the page background,
-   and the composer sticks to the bottom of the viewport while the page scrolls. */
-.chat-thread {
-  background: rgba(255, 255, 255, .82);
+/* --- Chat page flex layout with docked composer ---------------------------
+   The message list scrolls independently, while the composer is cleanly pinned
+   to the bottom of the chat workspace on desktop and mobile. */
+
+.workspace-shell.has-chat {
+  height: 100vh;
+  height: 100svh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.workspace-main.is-chat {
+  height: 100vh;
+  height: 100svh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: clamp(16px, 2.5vw, 32px) clamp(16px, 4vw, 56px) clamp(14px, 2vw, 24px);
+}
+
+.workspace-main.is-chat .chat-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0 auto;
+  width: min(var(--chat-content-width, 960px), 100%);
+  gap: 10px;
+  overflow: hidden;
+}
+
+.workspace-main.is-chat .chat-page-heading {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+  padding-inline: 4px;
+}
+
+.workspace-main.is-chat .chat-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin: 0;
+}
+
+.workspace-main.is-chat .chat-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  margin: 0 auto;
+  width: 100%;
+  background: rgba(255, 255, 255, .88);
   border: 1px solid rgba(255, 255, 255, .9);
   border-radius: var(--radius-lg);
   box-shadow: 0 18px 48px rgba(62, 103, 164, .1);
-  padding: 22px clamp(16px, 2.4vw, 28px);
-  overflow: visible;
 }
 
-.chat-page, .chat-workspace { overflow: visible; }
+.workspace-main.is-chat .chat-thread-topline {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 10px clamp(16px, 2.4vw, 24px);
+  border-bottom: 1px solid var(--divider);
+  background: rgba(255, 255, 255, .6);
+}
 
-.chat-composer {
-  position: sticky;
-  bottom: 0;
-  margin-top: 18px;
-  padding: 10px;
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, .97);
-  box-shadow: 0 -6px 24px rgba(62, 103, 164, .08);
+.workspace-main.is-chat .chat-scope-panel {
+  flex: 0 0 auto;
+  padding: 12px clamp(16px, 2.4vw, 24px);
+  border-bottom: 1px solid var(--divider);
+  background: #f8faff;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.workspace-main.is-chat .chat-message-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px clamp(16px, 2.4vw, 28px);
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+.workspace-main.is-chat .chat-error {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px clamp(16px, 2.4vw, 24px);
+}
+
+.workspace-main.is-chat .chat-composer {
+  flex: 0 0 auto;
+  position: static;
+  margin: 0;
+  padding: 12px clamp(14px, 2vw, 20px) 14px;
+  border-top: 1px solid var(--divider);
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: rgba(255, 255, 255, .98);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 -4px 18px rgba(62, 103, 164, .06);
+}
+
+@media (max-width: 900px) {
+  .workspace-shell.has-chat {
+    height: 100vh;
+    height: 100svh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .workspace-main.is-chat {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    padding: 8px 10px 10px;
+  }
+  .workspace-main.is-chat .chat-page {
+    gap: 8px;
+  }
+  .workspace-main.is-chat .chat-page-heading {
+    display: none;
+  }
+  .workspace-main.is-chat .chat-thread {
+    border-radius: var(--radius-md);
+  }
+  .workspace-main.is-chat .chat-composer {
+    padding: 8px 10px;
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+  }
 }
 
 /* --- Chat history in the sidebar -----------------------------------------
@@ -2807,6 +2870,25 @@ html[lang="en"] .auth-story p { max-width: 34ch; }
 .nav-chat-item.is-active span {
   color: inherit;
   opacity: .78;
+}
+
+.nav-chat-new-item {
+  margin-bottom: 4px;
+  border: 1px dashed var(--divider);
+  background: rgba(255, 255, 255, .5);
+}
+
+.nav-chat-new-item strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+
+.nav-chat-new-item:hover,
+.nav-chat-new-item.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .nav-chat-delete {

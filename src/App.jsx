@@ -492,7 +492,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
   }
 
   return (
-    <div className="workspace-shell">
+    <div className={`workspace-shell${activeSection === "chat" ? " has-chat" : ""}`}>
       <aside className="sidebar">
         <div className="sidebar-top">
           <Brand compact />
@@ -532,6 +532,13 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
               </button>
               {activeSection === "chat" && chatNavOpen && (
                 <div className="nav-chat-sessions" id="chat-session-nav" role="group" aria-label={t("对话历史")}>
+                  <button
+                    className={`nav-chat-item nav-chat-new-item${!activeSession ? " is-active" : ""}`}
+                    type="button"
+                    onClick={startNewChat}
+                  >
+                    <strong>＋ {t("新建对话")}</strong>
+                  </button>
                   {sessionsLoading ? (
                     <p className="nav-chat-status" role="status">{t("正在加载对话…")}</p>
                   ) : sessionsError ? (
@@ -632,7 +639,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
         </div>
       </aside>
 
-      <main className="workspace-main">
+      <main className={`workspace-main${activeSection === "chat" ? " is-chat" : ""}`}>
         {error && <p className="dashboard-error" role="alert">{t(error)}</p>}
         {activeSection === "documents" ? <DocumentsPage /> : activeSection === "chat" ? (
           <ChatPage

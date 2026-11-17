@@ -337,6 +337,14 @@ If a better technical approach is identified, explain it and discuss it with the
 
 For project design and development work, Codex may independently discover, add, configure, and use relevant Skills or MCP tools without requesting separate approval. This authorization covers tools used to assist development and does not change the project technology stack or waive the existing requirement to discuss runtime dependencies, frameworks, databases, or external services before introducing them into the application.
 
+### Rule 10: Never Open or Drive the Browser Without Explicit Permission
+
+Do not use `dsh_browser_*` tools — including `dsh_browser_session`, `dsh_browser_open`, screenshots, or any browser automation — to open, inspect, or verify the application unless the developer explicitly requests it in the current turn.
+
+Browser-based visual verification is not part of the default workflow. Use code inspection, `npm run build`, and other non-browser checks instead. If a visual check seems necessary, ask the developer first and wait for explicit approval.
+
+This rule overrides any general suggestion to visually verify UI changes.
+
 ---
 
 ## 6. Development Workflow
