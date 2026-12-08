@@ -3,7 +3,7 @@ import { apiUrl } from "../api.js";
 import { useLanguage } from "../i18n.jsx";
 
 // Layout follows the common analytics hierarchy: one hero metric, then proportions, then
-// a time trend. The accuracy gauge is a clipped SVG wave; everything stays plain SVG/CSS.
+// a time trend. Accuracy is a hollow ring that fills with a clipped wave.
 
 async function requestSummary() {
   let response;
@@ -35,16 +35,32 @@ function todayInZone(timezone) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
 }
 
+function ringPath(cx, cy, outer, inner) {
+  // Outer clockwise, inner counter-clockwise: evenodd punches a hole so the
+  // water stays in the ring and the centre stays open.
+  return [
+    `M ${cx} ${cy - outer}`,
+    `A ${outer} ${outer} 0 1 1 ${cx} ${cy + outer}`,
+    `A ${outer} ${outer} 0 1 1 ${cx} ${cy - outer}`,
+    `M ${cx} ${cy - inner}`,
+    `A ${inner} ${inner} 0 1 0 ${cx} ${cy + inner}`,
+    `A ${inner} ${inner} 0 1 0 ${cx} ${cy - inner}`,
+  ].join(" ");
+}
+
 function AccuracyRing({ rate }) {
   // useId includes colons; those break svg url(#id) references in some browsers.
   const clipId = `analytics-water-${useId().replace(/:/g, "")}`;
   const size = 88;
+  const stroke = 8;
   const waveWidth = size * 2;
   const amplitude = 5;
   const value = rate === null ? 0 : Math.min(1, Math.max(0, rate));
   const cx = size / 2;
-  const radius = cx - 2;
-  // The group sits at the top of the SVG; translating it down leaves the bowl empty.
+  const outer = (size - 4) / 2;
+  const inner = outer - stroke;
+  const annulus = ringPath(cx, cx, outer, inner);
+  // The group sits at the top of the SVG; translating it down leaves the ring empty.
   const surfaceY = size * (1 - value) + amplitude * (value === 0 ? 1 : -1);
   const wavePath = [
     `M 0 ${amplitude}`,
@@ -60,11 +76,11 @@ function AccuracyRing({ rate }) {
   return (
     <svg className="analytics-ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
       <defs>
-        <clipPath id={clipId}>
-          <circle cx={cx} cy={cx} r={radius} />
+        <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+          <path d={annulus} clipRule="evenodd" />
         </clipPath>
       </defs>
-      <circle className="analytics-water-bowl" cx={cx} cy={cx} r={radius} />
+      <path className="analytics-water-bowl" d={annulus} fillRule="evenodd" />
       <g clipPath={`url(#${clipId})`}>
         <g className="analytics-water-level" style={{ "--surface": `${surfaceY}px` }}>
           <g className="analytics-water-drift is-back">
@@ -75,7 +91,6 @@ function AccuracyRing({ rate }) {
           </g>
         </g>
       </g>
-      <circle className="analytics-water-rim" cx={cx} cy={cx} r={radius} />
     </svg>
   );
 }
