@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { apiUrl } from "../api.js";
 import { useLanguage } from "../i18n.jsx";
 
 // Layout follows the common analytics hierarchy: one hero metric, then proportions, then
-// a time trend. Everything is plain SVG/CSS, so no chart library enters the bundle.
+// a time trend. The accuracy gauge is a clipped SVG wave; everything stays plain SVG/CSS.
 
 async function requestSummary() {
   let response;
@@ -36,25 +36,46 @@ function todayInZone(timezone) {
 }
 
 function AccuracyRing({ rate }) {
+  // useId includes colons; those break svg url(#id) references in some browsers.
+  const clipId = `analytics-water-${useId().replace(/:/g, "")}`;
   const size = 88;
-  const stroke = 8;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
+  const waveWidth = size * 2;
+  const amplitude = 5;
   const value = rate === null ? 0 : Math.min(1, Math.max(0, rate));
+  const cx = size / 2;
+  const radius = cx - 2;
+  // The group sits at the top of the SVG; translating it down leaves the bowl empty.
+  const surfaceY = size * (1 - value) + amplitude * (value === 0 ? 1 : -1);
+  const wavePath = [
+    `M 0 ${amplitude}`,
+    `Q ${waveWidth * 0.125} 0 ${waveWidth * 0.25} ${amplitude}`,
+    `T ${waveWidth * 0.5} ${amplitude}`,
+    `T ${waveWidth * 0.75} ${amplitude}`,
+    `T ${waveWidth} ${amplitude}`,
+    `V ${size + amplitude + 24}`,
+    "H 0",
+    "Z",
+  ].join(" ");
+
   return (
     <svg className="analytics-ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#eef2f8" strokeWidth={stroke} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        stroke="#2878e3"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={`${circumference * value} ${circumference}`}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-      />
+      <defs>
+        <clipPath id={clipId}>
+          <circle cx={cx} cy={cx} r={radius} />
+        </clipPath>
+      </defs>
+      <circle className="analytics-water-bowl" cx={cx} cy={cx} r={radius} />
+      <g clipPath={`url(#${clipId})`}>
+        <g className="analytics-water-level" style={{ "--surface": `${surfaceY}px` }}>
+          <g className="analytics-water-drift is-back">
+            <path className="analytics-water-fill is-back" d={wavePath} />
+          </g>
+          <g className="analytics-water-drift is-front">
+            <path className="analytics-water-fill is-front" d={wavePath} />
+          </g>
+        </g>
+      </g>
+      <circle className="analytics-water-rim" cx={cx} cy={cx} r={radius} />
     </svg>
   );
 }

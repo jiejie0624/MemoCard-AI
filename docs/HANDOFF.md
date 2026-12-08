@@ -6,7 +6,7 @@
 
 - 分支 `feature/authentication`，最新提交以 `git log -1` 为准（本文不记录哈希，避免过期）
 - 后端 59 个测试全部通过；前端 `npm run build` 通过
-- 前端部署在 **Vercel**，后端在 **Render**，数据库 **Neon + pgvector**
+- 前端（静态站 `memocard-ai-web`）与后端（`memocard-ai-api`）**都部署在 Render**，数据库 **Neon + pgvector**，上传文件存 **Vercel Blob**
 
 ## 2. 这几天解决的主线问题
 

@@ -2064,14 +2064,41 @@ input:focus-visible {
 .analytics-dots i.is-on { background: #2878e3; }
 
 .analytics-ring-wrap { position: relative; display: grid; place-items: center; }
-.analytics-ring { display: block; }
+.analytics-ring { display: block; overflow: visible; }
+.analytics-water-bowl { fill: #eef2f8; }
+.analytics-water-rim { fill: none; stroke: rgba(40, 120, 227, .16); stroke-width: 1.5; }
+.analytics-water-fill.is-back { fill: #6fa6ee; }
+.analytics-water-fill.is-front { fill: #2878e3; }
+.analytics-water-level {
+  --surface: 88px;
+  transform: translateY(var(--surface));
+  animation: analytics-water-rise 1.35s cubic-bezier(.22, 1, .32, 1) both;
+}
+.analytics-water-drift.is-back {
+  animation: analytics-water-drift 3.6s linear infinite;
+}
+.analytics-water-drift.is-front {
+  animation: analytics-water-drift 2.4s linear infinite reverse;
+}
 .analytics-ring-wrap strong {
   position: absolute;
+  z-index: 1;
   color: #1d1d1f;
   font-size: 17px;
   font-weight: 640;
   letter-spacing: -.02em;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px rgba(255, 255, 255, .85);
+}
+
+@keyframes analytics-water-rise {
+  from { transform: translateY(88px); }
+  to { transform: translateY(var(--surface)); }
+}
+
+@keyframes analytics-water-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-88px); }
 }
 
 .analytics-hint { margin: 14px 0 0; color: #6e6e73; font-size: 12px; }
@@ -2120,6 +2147,11 @@ input:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .analytics-column-bar { transition: none; }
+  .analytics-water-level,
+  .analytics-water-drift.is-back,
+  .analytics-water-drift.is-front {
+    animation: none;
+  }
 }
 
 /* --- Frosted-glass surfaces and spring press ------------------------------- */
@@ -2543,21 +2575,8 @@ a[role="button"]:active {
 .flashcards-group-count { margin-left: auto; color: var(--text-secondary); font-size: 12px; font-weight: 500; }.review-due { color: var(--text-secondary); }
 .review-due.is-late { color: #b94742; font-weight: 600; }.flashcards-group-delete { margin-left: 10px; font-size: 11px; }
 
-/* Every page fades in and lifts a few pixels on mount, so switching sections reads as
-   one continuous surface rather than a hard cut. Kept short so the page is usable
-   immediately, and disabled entirely for reduced motion. */
-@keyframes page-enter {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.workspace-main > * { animation: page-enter 340ms cubic-bezier(.22, .61, .36, 1) both; }
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-main > * { animation: none; }
-}
-/* Ring glow: a soft halo reads as "lifted", not neon. */
-.analytics-ring circle:last-child { filter: drop-shadow(0 0 6px rgba(40, 120, 227, .45)); }
+/* Water glow: a soft halo on the filled bowl, not neon. */
+.analytics-water-fill.is-front { filter: drop-shadow(0 2px 6px rgba(40, 120, 227, .35)); }
 
 /* Chat is a workspace, not a card inside the page: the conversation runs edge to edge
    and only a hairline separates the list from the thread. */
@@ -2565,7 +2584,7 @@ a[role="button"]:active {
 .chat-session-list { border-right: 1px solid var(--divider); }
 
 @media (prefers-reduced-motion: reduce) {
-  .analytics-ring circle:last-child { filter: none; }
+  .analytics-water-fill.is-front { filter: none; }
 }
 /* Seven-day sparkline: one stroke and a fading fill describe the week's load better
    than seven separate columns did. */
@@ -3119,3 +3138,139 @@ dialog[open] { animation: dialog-in 200ms cubic-bezier(.22, .61, .36, 1) both; }
 .analytics-week strong { color: var(--text-primary); font-size: 16px; font-weight: 620; }
 .analytics-week .is-today { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .analytics-week .is-today strong { color: var(--accent); }
+/* --- Section swap: the page travels along the sidebar's real order ---------
+   The seven sections are stacked top to bottom in the sidebar, so the swap
+   animation moves along that same axis: choosing a lower entry pushes the
+   current page up and pulls the next one in from below, choosing a higher entry
+   does the reverse. The motion therefore says where the destination sits
+   relative to where the reader was, instead of always playing one generic fade.
+
+   Three layers build the effect:
+   1. position - the leaving page slides out, the arriving page slides in;
+   2. opacity  - a crossfade hides the overlap of the two snapshots;
+   3. blur     - the leaving page blurs as it goes (0 -> 6px) while the arriving
+                 page sharpens (6px -> 0), the two ramps running inverse to each
+                 other.
+
+   Each snapshot carries its own gradient mask, animated through --page-dissolve,
+   so the blurred edge melts into the backdrop instead of ending on a hard seam.
+   The sidebar lives outside the named element, so the frame and the current
+   section highlight never move or fade. */
+
+@property --page-dissolve {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+/* The animated surface. Without View Transitions support this name is inert. */
+.workspace-main { view-transition-name: page; }
+
+/* The frame around the page - sidebar, nav highlight, page background - stays
+   sharp; only the page itself takes part in the move. */
+::view-transition-old(root) { animation: none; opacity: 0; }
+::view-transition-new(root) { animation: none; opacity: 1; }
+
+/* Both snapshots share the destination's box. Pages with a different height
+   (chat fills the viewport) are cropped from the top instead of stretched. */
+::view-transition-group(page) { animation: none; }
+
+::view-transition-old(page),
+::view-transition-new(page) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(.22, .61, .36, 1);
+  animation-fill-mode: both;
+  object-fit: cover;
+  object-position: top center;
+  will-change: opacity, transform, filter;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+}
+
+/* Default travel: moving down the list. The old page leaves upwards while the
+   new one arrives from below, and each layer dissolves the edge it is leaving
+   through. "Down" is also the safe default if the attribute is ever missing. */
+::view-transition-old(page) {
+  animation-name: page-leave-up, page-dissolve-out;
+  animation-timing-function: cubic-bezier(.45, 0, .9, .55), cubic-bezier(.45, 0, .9, .55);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 var(--page-dissolve, 0%));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 var(--page-dissolve, 0%));
+}
+
+::view-transition-new(page) {
+  animation-name: page-enter-from-below, page-dissolve-in;
+  animation-timing-function: cubic-bezier(.16, .84, .28, 1), cubic-bezier(.16, .84, .28, 1);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - var(--page-dissolve, 0%)), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - var(--page-dissolve, 0%)), transparent 100%);
+}
+
+/* Moving up the list: the same motion mirrored. */
+html[data-nav-direction="up"]::view-transition-old(page) {
+  animation-name: page-leave-down, page-dissolve-out;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - var(--page-dissolve, 0%)), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - var(--page-dissolve, 0%)), transparent 100%);
+}
+
+html[data-nav-direction="up"]::view-transition-new(page) {
+  animation-name: page-enter-from-above, page-dissolve-in;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 var(--page-dissolve, 0%));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 var(--page-dissolve, 0%));
+}
+
+@keyframes page-leave-up {
+  from { opacity: 1; transform: translateY(0); filter: blur(0); }
+  to { opacity: 0; transform: translateY(-28px); filter: blur(6px); }
+}
+
+@keyframes page-leave-down {
+  from { opacity: 1; transform: translateY(0); filter: blur(0); }
+  to { opacity: 0; transform: translateY(28px); filter: blur(6px); }
+}
+
+@keyframes page-enter-from-below {
+  from { opacity: 0; transform: translateY(28px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+@keyframes page-enter-from-above {
+  from { opacity: 0; transform: translateY(-28px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
+/* The mask travels with the page: the leaving edge dissolves a little further
+   as the page exits, the arriving edge solidifies back to a full sheet. */
+@keyframes page-dissolve-out {
+  from { --page-dissolve: 0%; }
+  to { --page-dissolve: 16%; }
+}
+
+@keyframes page-dissolve-in {
+  from { --page-dissolve: 16%; }
+  to { --page-dissolve: 0%; }
+}
+
+/* Without View Transitions there is no leaving snapshot to move, so the new page
+   enters alone - in the same direction, which is the part that carries meaning.
+   No blur here: filtering real content for 300ms costs more than it gives. */
+@keyframes page-fallback-below {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes page-fallback-above {
+  from { opacity: 0; transform: translateY(-22px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.workspace-main > * { animation: page-fallback-below 300ms cubic-bezier(.16, .84, .28, 1) both; }
+html[data-nav-direction="up"] .workspace-main > * { animation-name: page-fallback-above; }
+
+/* When snapshots are in charge, the real page must not animate underneath them. */
+html.vt-capable .workspace-main > * { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-main > * { animation: none; }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation-duration: .01ms !important; }
+}

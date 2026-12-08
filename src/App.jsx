@@ -8,6 +8,7 @@ import DocumentsPage from "./documents/DocumentsPage.jsx";
 import FlashcardsPage from "./flashcards/FlashcardsPage.jsx";
 import ReviewPage from "./review/ReviewPage.jsx";
 import { LanguageToggle, useLanguage } from "./i18n.jsx";
+import { switchPage } from "./pageTransition.js";
 import "./styles.css";
 
 const AUTH_API = "/api/auth";
@@ -279,6 +280,9 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
   const { t, locale } = useLanguage();
   const profileDialog = useRef(null);
   const [activeSection, setActiveSection] = useState("home");
+  // Mirrors activeSection synchronously so two clicks in the same frame still
+  // resolve into the right travel direction before React re-renders.
+  const activeSectionRef = useRef("home");
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
@@ -391,8 +395,17 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
     return nextSessions;
   }, []);
 
+  // Every section change goes through here so the swap knows whether the user
+  // moved down or up the sidebar; the motion then tells the same story.
+  const navigateTo = useCallback((nextSection) => {
+    const previousSection = activeSectionRef.current;
+    if (nextSection === previousSection) return;
+    activeSectionRef.current = nextSection;
+    switchPage(nextSection, previousSection, () => setActiveSection(nextSection));
+  }, []);
+
   function toggleChatNav() {
-    setActiveSection("chat");
+    navigateTo("chat");
     // From another section the first click opens the history; on the chat page the
     // same control collapses and reopens it.
     setChatNavOpen((open) => (activeSection === "chat" ? !open : true));
@@ -401,14 +414,14 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
   function openChatSession(session) {
     sessionChosen.current = true;
     setActiveSession(session);
-    setActiveSection("chat");
+    navigateTo("chat");
     setChatNavOpen(true);
   }
 
   function startNewChat() {
     sessionChosen.current = true;
     setActiveSession(null);
-    setActiveSection("chat");
+    navigateTo("chat");
     setChatNavOpen(true);
   }
 
@@ -503,7 +516,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
               className={`nav-item${activeSection === "home" ? " is-current" : ""}`}
               type="button"
               aria-current={activeSection === "home" ? "page" : undefined}
-              onClick={() => setActiveSection("home")}
+              onClick={() => navigateTo("home")}
             >
               <span className="nav-indicator" aria-hidden="true" />
               {t("首页")}
@@ -512,7 +525,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
               className={`nav-item${activeSection === "documents" ? " is-current" : ""}`}
               type="button"
               aria-current={activeSection === "documents" ? "page" : undefined}
-              onClick={() => setActiveSection("documents")}
+              onClick={() => navigateTo("documents")}
             >
               <span className="nav-indicator" aria-hidden="true" />
               {t("学习资料")}
@@ -584,7 +597,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
               className={`nav-item${activeSection === "flashcards" ? " is-current" : ""}`}
               type="button"
               aria-current={activeSection === "flashcards" ? "page" : undefined}
-              onClick={() => setActiveSection("flashcards")}
+              onClick={() => navigateTo("flashcards")}
             >
               <span className="nav-indicator" aria-hidden="true" />
               {t("闪卡")}
@@ -593,7 +606,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
               className={`nav-item${activeSection === "review" ? " is-current" : ""}`}
               type="button"
               aria-current={activeSection === "review" ? "page" : undefined}
-              onClick={() => { setReviewDate(null); setActiveSection("review"); }}
+              onClick={() => { setReviewDate(null); navigateTo("review"); }}
             >
               <span className="nav-indicator" aria-hidden="true" />
               {t("今日复习")}
@@ -602,7 +615,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
               className={`nav-item${activeSection === "calendar" ? " is-current" : ""}`}
               type="button"
               aria-current={activeSection === "calendar" ? "page" : undefined}
-              onClick={() => setActiveSection("calendar")}
+              onClick={() => navigateTo("calendar")}
             >
               <span className="nav-indicator" aria-hidden="true" />
               {t("复习日历")}
@@ -611,7 +624,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
               className={`nav-item${activeSection === "analytics" ? " is-current" : ""}`}
               type="button"
               aria-current={activeSection === "analytics" ? "page" : undefined}
-              onClick={() => setActiveSection("analytics")}
+              onClick={() => navigateTo("analytics")}
             >
               <span className="nav-indicator" aria-hidden="true" />
               {t("学习数据")}
@@ -647,15 +660,15 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
             onSessionCreated={handleSessionCreated}
             onRefreshSessions={refreshSessions}
             onNewSession={startNewChat}
-            onOpenDocuments={() => setActiveSection("documents")}
-            onOpenFlashcards={() => setActiveSection("flashcards")}
+            onOpenDocuments={() => navigateTo("documents")}
+            onOpenFlashcards={() => navigateTo("flashcards")}
           />
         ) : activeSection === "flashcards" ? (
           <FlashcardsPage />
         ) : activeSection === "review" ? (
           <ReviewPage date={reviewDate} />
         ) : activeSection === "calendar" ? (
-          <CalendarPage onStartReview={(date) => { setReviewDate(date); setActiveSection("review"); }} />
+          <CalendarPage onStartReview={(date) => { setReviewDate(date); navigateTo("review"); }} />
         ) : activeSection === "analytics" ? (
           <AnalyticsPage />
         ) : (
@@ -674,7 +687,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
               <div>
                 <h2 id="start-card-title">{t("先上传第一份资料")}</h2>
                 <p>{t("上传课程资料后，这里会显示你的学习进度。")}</p>
-                <button className="primary-button" type="button" onClick={() => setActiveSection("documents")}>
+                <button className="primary-button" type="button" onClick={() => navigateTo("documents")}>
                   {t("前往学习资料 →")}
                 </button>
               </div>
@@ -691,11 +704,11 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
                   : t("逾期 {overdue} 张 · 今天 {today} 张 · 未来 7 天 {upcoming} 张", { overdue: summary?.overdue_count ?? 0, today: summary?.today_count ?? 0, upcoming: summary?.upcoming_count ?? 0 })}
               </p>
               {summaryError ? (
-                <button className="secondary-button" type="button" onClick={() => setActiveSection("calendar")}>
+                <button className="secondary-button" type="button" onClick={() => navigateTo("calendar")}>
                   {t("查看复习日历")}
                 </button>
               ) : (
-                <button className="secondary-button" type="button" onClick={() => setActiveSection("review")} disabled={summaryLoading}>
+                <button className="secondary-button" type="button" onClick={() => navigateTo("review")} disabled={summaryLoading}>
                   {(summary?.overdue_count || summary?.today_count) ? t("开始复习") : t("查看复习安排")}
                 </button>
               )}
@@ -704,7 +717,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
                 <span className="dashboard-next-review">{t("下一张：{date}", { date: new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: summary.timezone }).format(new Date(summary.next_review_at)) })}</span>
               )}
               {summaryError && <button className="text-button" type="button" onClick={() => setSummaryRefreshKey((current) => current + 1)}>{t("重新加载")}</button>}
-              <button className="text-button" type="button" onClick={() => setActiveSection("calendar")}>
+              <button className="text-button" type="button" onClick={() => navigateTo("calendar")}>
                 {t("打开复习日历 →")}
               </button>
             </div>
@@ -724,7 +737,7 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
             <div>
               <h2 id="workspace-note-title">{t("学习资料入口已开放")}</h2>
               <p>{t("资料上传、AI 问答、闪卡管理、间隔复习和复习日历都已接入。")}</p>
-              <button className="text-button home-documents-link" type="button" onClick={() => setActiveSection("documents")}>
+              <button className="text-button home-documents-link" type="button" onClick={() => navigateTo("documents")}>
                 {t("前往学习资料 →")}
               </button>
             </div>

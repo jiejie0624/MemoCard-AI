@@ -1,4 +1,20 @@
+# Both halves of MemoCard AI run on Render:
+#   memocard-ai-web  - the Vite build of the React app, served as a static site.
+#   memocard-ai-api  - the FastAPI service, which owns all secrets and talks to
+#                      Neon Postgres (pgvector) and the private Vercel Blob store.
+# Uploaded documents never live on this instance's disk: the free plan has an
+# ephemeral filesystem, so the Blob token is required for every upload.
 services:
+  - type: web
+    name: memocard-ai-web
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      # Baked in at build time; the browser calls the API origin directly.
+      - key: VITE_API_BASE_URL
+        sync: false
+
   - type: web
     name: memocard-ai-api
     runtime: python
@@ -8,6 +24,8 @@ services:
     envVars:
       - key: APP_ENV
         value: production
+      # The static site and the API are separate origins, so the session cookie
+      # has to survive a cross-site request.
       - key: COOKIE_SAMESITE
         value: none
       - key: DATABASE_URL
