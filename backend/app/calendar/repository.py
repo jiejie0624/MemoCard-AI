@@ -45,12 +45,14 @@ class CalendarRepository:
                        )::integer AS upcoming_count,
                        min(f.next_review_at) FILTER (
                            WHERE f.next_review_at >= boundaries.today_start
-                       ) AS next_review_at
+                       ) AS next_review_at,
+                       (SELECT count(*) FROM chat_sessions AS cs WHERE cs.user_id = %s)::integer AS session_count,
+                       (SELECT count(*) FROM flashcard_reviews AS fr WHERE fr.user_id = %s)::integer AS reviewed_count
                 FROM boundaries
                 LEFT JOIN flashcards AS f ON f.user_id = %s
                 GROUP BY boundaries.local_today
                 """,
-                (timezone_name, timezone_name, timezone_name, timezone_name, user_id),
+                (timezone_name, timezone_name, timezone_name, timezone_name, user_id, user_id, user_id),
             ).fetchone()
 
     def get_day_counts(

@@ -137,7 +137,7 @@ export default function FlashcardsPage() {
         <div>
           <p className="eyebrow">{t("MEMOCARD AI · 知识卡片")}</p>
           <h1>{t("闪卡")}</h1>
-          <p>{t("管理从学习问答中保存的卡片；复习与排期稍后接入。")}</p>
+          <p>{t("管理从学习问答中保存的卡片；复习与排期已接入。")}</p>
         </div>
         <div className="flashcards-summary" aria-label={t("闪卡统计")}>
           <span><strong>{cards.length}</strong> {t("张卡片")}</span>

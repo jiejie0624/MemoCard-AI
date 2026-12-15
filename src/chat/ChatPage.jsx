@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api.js";
 import { useLanguage } from "../i18n.jsx";
 import AnswerMarkdown from "./AnswerMarkdown.jsx";
-import { chatRequest, formatSessionTitle } from "./chatApi.js";
+import { chatRequest, chatStream, formatSessionTitle } from "./chatApi.js";
 
 async function flashcardRequest(path, options = {}) {
   const response = await fetch(apiUrl(`/api/flashcards${path}`), {
@@ -61,6 +61,8 @@ export default function ChatPage({
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftError, setDraftError] = useState("");
+  const [streamingId, setStreamingId] = useState(null);
+  const streamAbortRef = useRef(null);
   const bottomRef = useRef(null);
   // Tracks which conversation the transcript belongs to. It lets a turn that is still
   // being saved avoid clobbering a thread the user just switched to.
@@ -93,11 +95,16 @@ export default function ChatPage({
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, sending]);
 
+  // Stop any answer that is still streaming when the page goes away.
+  useEffect(() => () => streamAbortRef.current?.abort(), []);
+
   // The selected conversation is owned by the app shell. Load its messages here and
   // clear the draft state when the shell starts a new chat.
   useEffect(() => {
     const sessionId = activeSession?.id ?? null;
     if (sessionId === loadedSessionId.current) return undefined;
+    streamAbortRef.current?.abort();
+    setStreamingId(null);
     loadedSessionId.current = sessionId;
 
     if (!sessionId) {
@@ -142,6 +149,10 @@ export default function ChatPage({
       : [...current, documentId]);
   }
 
+  function stopStreaming() {
+    streamAbortRef.current?.abort();
+  }
+
   async function submitQuestion(event) {
     event.preventDefault();
     const text = question.trim();
@@ -160,18 +171,61 @@ export default function ChatPage({
         loadedSessionId.current = session.id;
         onSessionCreated(session);
       }
-      const updatedMessages = await chatRequest(`/sessions/${session.id}/messages`, {
-        method: "POST",
-        body: { question: text },
-      });
-      // A turn can finish after the user opens another chat. Only update the transcript
-      // when the selected conversation is still the one that produced it.
-      if (loadedSessionId.current === session.id) {
-        setMessages(updatedMessages);
-        setQuestion("");
+      const sessionId = session.id;
+      const previousMessages = messages;
+      const pendingUserId = "pending-user-" + Date.now();
+      const pendingAssistantId = "pending-assistant-" + Date.now();
+      setQuestion("");
+      // Show the question and an empty answer bubble right away; deltas fill it in.
+      setMessages((current) => [
+        ...current,
+        { id: pendingUserId, role: "user", content: text, citations: [] },
+        { id: pendingAssistantId, role: "assistant", content: "", citations: [] },
+      ]);
+      setStreamingId(pendingAssistantId);
+
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
+      let streamed = "";
+      try {
+        const updatedMessages = await chatStream("/sessions/" + sessionId + "/messages/stream", {
+          body: { question: text },
+          signal: controller.signal,
+          onDelta: (piece) => {
+            streamed += piece;
+            // A turn can finish after the user opens another chat. Only update the
+            // transcript when the selected conversation is still the one that produced it.
+            if (loadedSessionId.current !== sessionId) return;
+            setMessages((current) => current.map((message) => (
+              message.id === pendingAssistantId ? { ...message, content: streamed } : message
+            )));
+          },
+        });
+        if (loadedSessionId.current === sessionId) setMessages(updatedMessages);
+        // Refresh the nav's title and message count without blocking the answer.
+        onRefreshSessions().catch(() => {});
+      } catch (streamError) {
+        if (streamError?.name === "AbortError") {
+          // The student stopped the answer: reload the transcript so the screen matches
+          // whatever the server actually saved.
+          if (loadedSessionId.current === sessionId) {
+            try {
+              const fresh = await chatRequest("/sessions/" + sessionId + "/messages");
+              if (loadedSessionId.current === sessionId) setMessages(fresh);
+            } catch { /* keep the partial text on screen */ }
+          }
+        } else {
+          // Nothing was saved: put the question back so it can be sent again.
+          if (loadedSessionId.current === sessionId) {
+            setMessages(previousMessages);
+            setQuestion(text);
+          }
+          throw streamError;
+        }
+      } finally {
+        streamAbortRef.current = null;
+        setStreamingId(null);
       }
-      // Refresh the nav's title and message count without blocking the answer.
-      onRefreshSessions().catch(() => {});
     } catch (requestError) {
       setError(requestError.message || "AI 暂时无法回答，请重试。");
     } finally {
@@ -298,7 +352,10 @@ export default function ChatPage({
               </div>
             )}
             {messages.map((message) => (
-              <article className={`chat-message chat-message-${message.role}`} key={message.id}>
+              <article
+                className={`chat-message chat-message-${message.role}${message.id === streamingId ? " is-streaming" : ""}`}
+                key={message.id}
+              >
                 <div className="chat-message-label">{message.role === "user" ? t("你") : "MemoCard AI"}</div>
                 {message.role === "user" ? (
                   <div className="chat-message-bubble">
@@ -307,7 +364,11 @@ export default function ChatPage({
                 ) : (
                   <>
                     <div className="chat-message-content">
-                      <AnswerMarkdown content={message.content} />
+                      {message.content
+                        ? <AnswerMarkdown content={message.content} />
+                        : message.id === streamingId && (
+                          <p className="chat-thinking-inline" role="status">{t("正在查找资料并整理回答…")}</p>
+                        )}
                     </div>
                     <CitationList citations={message.citations} />
                     {message.citations?.length > 0 && (
@@ -320,7 +381,7 @@ export default function ChatPage({
                 )}
               </article>
             ))}
-            {sending && <p className="chat-thinking" role="status">{t("正在查找资料并整理回答…")}</p>}
+            {sending && !streamingId && <p className="chat-thinking" role="status">{t("正在查找资料并整理回答…")}</p>}
             <div ref={bottomRef} />
           </div>
 
@@ -352,6 +413,11 @@ export default function ChatPage({
               disabled={!readyDocuments.length || sending}
               aria-label={t("输入问题")}
             />
+            {sending && (
+              <button className="secondary-button chat-stop-button" type="button" onClick={stopStreaming}>
+                {t("停止生成")}
+              </button>
+            )}
             <button className="primary-button" type="submit" disabled={!question.trim() || sending || !readyDocuments.length}>
               {sending ? t("回答中…") : t("发送")}
             </button>

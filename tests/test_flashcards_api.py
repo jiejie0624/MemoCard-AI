@@ -186,6 +186,25 @@ class FlashcardApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(verdict["feedback"], "You named the key idea.")
         self.assertEqual(self.provider.response_format, {"type": "json_object"})
 
+    async def test_answer_check_lists_missing_points_for_a_partial_answer(self):
+        self.provider.response = json.dumps({
+            "correct": False,
+            "feedback": "You missed how the interval grows.",
+            "missing_points": ["interval grows with each success", "", "ease factor", 7, "extra", "extra2", "extra3"],
+        })
+        status_code, body = await asgi_request(
+            "POST", f"/api/flashcards/{uuid4()}/answer-check",
+            json.dumps({"answer": "You review it again later."}).encode(),
+            {"content-type": "application/json"},
+        )
+        self.assertEqual(status_code, 200)
+        verdict = json.loads(body)
+        self.assertFalse(verdict["correct"])
+        self.assertEqual(
+            verdict["missing_points"],
+            ["interval grows with each success", "ease factor", "7", "extra"],
+        )
+
     async def test_answer_check_rejects_a_malformed_verdict(self):
         # "correct" must be a real boolean: a truthy string would mark every answer right.
         self.provider.response = json.dumps({"correct": "yes"})

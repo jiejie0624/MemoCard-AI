@@ -89,6 +89,8 @@ class AnswerVerdict(BaseModel):
 
     correct: bool
     feedback: str = Field(default="", max_length=600)
+    # Key facts from the reference answer the student left out; empty when correct.
+    missing_points: list[str] = Field(default_factory=list)
 
 
 class FlashcardResponse(BaseModel):
@@ -288,7 +290,12 @@ def _answer_check_prompt(card: dict, answer: str) -> list[dict]:
                 "student's answer is substantively correct: it must contain the key facts of the "
                 "reference answer and must not contradict it. Different wording or language is fine, "
                 "and a shorter answer that still states the key facts counts as correct. "
-                'Reply with JSON only, exactly {"correct": true|false, "feedback": "one short sentence"}.'
+                "Write feedback as one or two short sentences in the same language as the student's "
+                "answer: say what they got right, or which key fact they missed. "
+                "List up to 4 missing key facts as very short phrases in missing_points "
+                "(an empty list when the answer is correct). "
+                'Reply with JSON only, exactly {"correct": true|false, "feedback": "short feedback", '
+                '"missing_points": ["short phrase"]}.'
             ),
         },
         {
@@ -321,8 +328,18 @@ async def check_flashcard_answer(
             decoded = json.loads(raw)
             if not isinstance(decoded.get("correct"), bool):
                 raise ValueError("The answer check did not return a verdict")
+            raw_missing = decoded.get("missing_points")
+            missing_points = []
+            if isinstance(raw_missing, list):
+                missing_points = [
+                    str(item).strip()[:160]
+                    for item in raw_missing
+                    if str(item).strip()
+                ][:4]
             verdict = AnswerVerdict(
-                correct=decoded["correct"], feedback=str(decoded.get("feedback") or "")
+                correct=decoded["correct"],
+                feedback=str(decoded.get("feedback") or "")[:600],
+                missing_points=missing_points,
             )
         except (ValueError, KeyError, TypeError) as error:
             # A malformed reply is a provider problem, not a student error: the caller

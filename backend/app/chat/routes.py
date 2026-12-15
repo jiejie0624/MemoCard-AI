@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
 from datetime import datetime
@@ -8,6 +9,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from backend.app.auth.routes import PublicUser, current_user
@@ -193,6 +195,41 @@ async def delete_chat_session(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+async def _prepare_answer(
+    user: PublicUser,
+    session_id: UUID,
+    question: str,
+    repository: ChatRepository,
+    embedder: TextEmbedder,
+) -> tuple[list[dict[str, str]], dict[str, dict]]:
+    """Shared RAG preparation: ownership check, retrieval and prompt assembly."""
+    session = await run_in_threadpool(repository.get_session, user.id, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    query_vector = await run_in_threadpool(embedder.embed_query, question)
+    chunks = await run_in_threadpool(repository.retrieve_chunks, user.id, session_id, query_vector)
+    if not chunks:
+        raise HTTPException(
+            status_code=409,
+            detail="没有可用于回答的已就绪资料，请先处理一份学习资料。",
+        )
+
+    source_context, labels = _source_prompt(chunks)
+    history = await run_in_threadpool(repository.recent_messages, user.id, session_id)
+    prompt = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        *[{"role": row["role"], "content": row["content"]} for row in history],
+        {
+            "role": "user",
+            "content": (
+                f"Question://n{question}//n//n"
+                f"Available source excerpts://n{source_context}"
+            ),
+        },
+    ]
+    return prompt, labels
+
+
 @router.post("/sessions/{session_id}/messages", response_model=list[ChatMessage])
 async def send_chat_message(
     session_id: UUID,
@@ -203,30 +240,7 @@ async def send_chat_message(
     provider: Provider,
 ) -> list[dict]:
     try:
-        session = await run_in_threadpool(repository.get_session, user.id, session_id)
-        if session is None:
-            raise HTTPException(status_code=404, detail="Chat session not found")
-        query_vector = await run_in_threadpool(embedder.embed_query, payload.question)
-        chunks = await run_in_threadpool(repository.retrieve_chunks, user.id, session_id, query_vector)
-        if not chunks:
-            raise HTTPException(
-                status_code=409,
-                detail="没有可用于回答的已就绪资料，请先处理一份学习资料。",
-            )
-
-        source_context, labels = _source_prompt(chunks)
-        history = await run_in_threadpool(repository.recent_messages, user.id, session_id)
-        prompt = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            *[{"role": row["role"], "content": row["content"]} for row in history],
-            {
-                "role": "user",
-                "content": (
-                    f"Question:\n{payload.question}\n\n"
-                    f"Available source excerpts:\n{source_context}"
-                ),
-            },
-        ]
+        prompt, labels = await _prepare_answer(user, session_id, payload.question, repository, embedder)
         answer = await run_in_threadpool(provider.complete, prompt)
         citations = _valid_citations(answer, labels)
         await run_in_threadpool(
@@ -244,3 +258,69 @@ async def send_chat_message(
     except Exception as error:
         logger.warning("Chat message could not be completed (%s)", type(error).__name__)
         raise HTTPException(status_code=503, detail="Chat is temporarily unavailable") from error
+
+
+def _sse_event(payload: dict) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+@router.post("/sessions/{session_id}/messages/stream")
+async def stream_chat_message(
+    session_id: UUID,
+    payload: ChatQuestion,
+    user: AuthenticatedUser,
+    repository: Repository,
+    embedder: Embedder,
+    provider: Provider,
+) -> StreamingResponse:
+    """Same RAG turn as above, but answer fragments stream to the browser as they arrive."""
+    try:
+        prompt, labels = await _prepare_answer(user, session_id, payload.question, repository, embedder)
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.warning("Chat stream could not be prepared (%s)", type(error).__name__)
+        raise HTTPException(status_code=503, detail="Chat is temporarily unavailable") from error
+
+    async def event_stream():
+        parts: list[str] = []
+        sentinel = object()
+        try:
+            fragments = provider.stream(prompt)
+            while True:
+                piece = await run_in_threadpool(next, fragments, sentinel)
+                if piece is sentinel:
+                    break
+                if not piece:
+                    continue
+                parts.append(piece)
+                yield _sse_event({"type": "delta", "text": piece})
+            answer = "".join(parts).strip()
+            if not answer:
+                yield _sse_event({
+                    "type": "error",
+                    "detail": "AI 暂时无法回答，请稍后重试；本次提问尚未保存。",
+                })
+                return
+            citations = _valid_citations(answer, labels)
+            await run_in_threadpool(
+                repository.save_turn, user.id, session_id, payload.question, answer, citations
+            )
+            rows = await run_in_threadpool(repository.list_messages, user.id, session_id)
+            messages = [ChatMessage.model_validate(row).model_dump(mode="json") for row in rows]
+            yield _sse_event({"type": "done", "messages": messages})
+        except ChatProviderError as error:
+            logger.warning("DeepSeek chat stream failed (%s)", str(error))
+            yield _sse_event({
+                "type": "error",
+                "detail": "AI 暂时无法回答，请稍后重试；本次提问尚未保存。",
+            })
+        except Exception as error:
+            logger.warning("Chat stream could not finish (%s)", type(error).__name__)
+            yield _sse_event({"type": "error", "detail": "暂时无法完成回答，请稍后重试。"})
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

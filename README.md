@@ -58,11 +58,11 @@ General-purpose chatbots give you a one-off answer and forget it. MemoCard AI cl
 | **Accounts & profiles** | Register, sign in/out, HttpOnly session cookies, profile name and timezone management. |
 | **Study materials** | Upload PDF, TXT and PPTX files (up to 15 MiB), track processing status, download or delete them. |
 | **Document processing** | Text extraction with page/slide numbers, deterministic chunking, local embeddings stored in PostgreSQL via `pgvector`. |
-| **Grounded AI chat** | RAG over your own documents with DeepSeek; every answer cites its sources (`[S1]`, `[S2]`, …) and shows an expandable citation list. Chat sessions can be scoped to selected documents. |
+| **Grounded AI chat** | RAG over your own documents with DeepSeek; answers stream in as they are generated, cite their sources (`[S1]`, `[S2]`, …) and show an expandable citation list. Chat sessions can be scoped to selected documents. |
 | **Formatted answers** | A dependency-free markdown renderer turns AI answers into headings, bold key terms, lists, tables, code blocks / text diagrams, and citation chips. |
 | **Flashcard generation** | Generate up to 5 Q&A flashcards from an AI answer, edit the drafts, then save. Cards stay linked to their source documents. |
 | **Flashcard management** | Browse cards grouped by document, edit, delete single cards or whole groups, with duplicate protection. |
-| **Active-recall review** | Write your answer → AI judges it → choose the rating → SM-2 schedules the next review. Includes a practice mode that does not touch the schedule. |
+| **Active-recall review** | Write your answer → AI judges it and lists key points you missed → compare your answer with the reference → choose the rating → SM-2 schedules the next review. Includes a progress bar, keyboard shortcuts and a practice mode that does not touch the schedule. |
 | **Revision calendar** | See overdue and upcoming reviews, grouped by day and document; jump straight into a specific day's cards. |
 | **Learning analytics** | Accuracy, mastery, streak and a seven-day forecast of upcoming reviews. |
 | **Bilingual UI** | Full English / 简体中文 interface with a one-click language toggle. |
@@ -288,7 +288,7 @@ All routes are prefixed with `/api`. Authentication uses the `memocard_session` 
 |---|---|
 | Auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` · `PATCH /auth/me` |
 | Documents | `GET /documents` · `POST /documents` · `GET /documents/{id}/file` · `POST /documents/{id}/process` · `DELETE /documents/{id}` |
-| Chat | `POST /chat/sessions` · `GET /chat/sessions` · `DELETE /chat/sessions/{id}` · `GET /chat/sessions/{id}/messages` · `POST /chat/sessions/{id}/messages` |
+| Chat | `POST /chat/sessions` · `GET /chat/sessions` · `DELETE /chat/sessions/{id}` · `GET /chat/sessions/{id}/messages` · `POST /chat/sessions/{id}/messages` · `POST /chat/sessions/{id}/messages/stream` (server-sent events) |
 | Flashcards | `POST /flashcards/generate` · `GET /flashcards` · `POST /flashcards` · `PATCH /flashcards/{id}` · `DELETE /flashcards/{id}` · `POST /flashcards/{id}/answer-check` |
 | Review | `POST /flashcards/{id}/reviews` |
 | Calendar | `GET /revisions?from=&to=` · `GET /revisions/day?date=` |
@@ -346,7 +346,6 @@ The backend suite covers authentication, document lifecycle, extraction/chunking
 
 - **English-only embedding model.** `bge-small-en-v1.5` was selected so the model fits Render's 512 MB free instance. Chinese questions over Chinese materials retrieve weakly; a multilingual model or hybrid (BM25 + vector) retrieval is the next step.
 - **Legacy `.ppt` is not supported.** Only `.pptx` presentations are parsed; PDF and TXT are also accepted. Uploads are capped at 15 MiB.
-- **Answers are not streamed.** Each reply is returned in one response after the model finishes.
 - **Free-tier cold starts.** The API may take several seconds to wake after inactivity.
 - **Cross-site cookies.** Strict third-party-cookie settings in some browsers can block the hosted cookie flow; serving both halves from one site avoids this.
 

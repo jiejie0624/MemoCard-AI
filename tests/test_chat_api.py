@@ -92,6 +92,13 @@ class FakeProvider:
         self.messages = messages
         return self.answer
 
+    def stream(self, messages):
+        if self.fail:
+            raise ChatProviderError("provider unavailable")
+        self.messages = messages
+        for start in range(0, len(self.answer), 7):
+            yield self.answer[start:start + 7]
+
 
 async def asgi_request(method, path, body=b"", headers=None):
     request_headers = [(b"host", b"testserver"), (b"accept", b"application/json")]
@@ -189,6 +196,41 @@ class ChatApiTests(unittest.IsolatedAsyncioTestCase):
             json.dumps({"question": "Question"}).encode(), {"content-type": "application/json"},
         )
         self.assertEqual(status_code, 502)
+        self.assertEqual(self.repository.saved_turns, [])
+
+    async def test_stream_sends_deltas_then_the_saved_transcript(self):
+        _, body = await asgi_request(
+            "POST", "/api/chat/sessions", b"{}", {"content-type": "application/json"}
+        )
+        session_id = json.loads(body)["id"]
+        status_code, body = await asgi_request(
+            "POST", f"/api/chat/sessions/{session_id}/messages/stream",
+            json.dumps({"question": "How does spaced repetition work?"}).encode(),
+            {"content-type": "application/json"},
+        )
+        self.assertEqual(status_code, 200)
+        events = [json.loads(line[5:]) for line in body.decode().splitlines() if line.startswith("data:")]
+        deltas = [event["text"] for event in events if event["type"] == "delta"]
+        self.assertEqual(len(deltas), 4)
+        self.assertEqual("".join(deltas), "SM-2 adjusts intervals [S1].")
+        done = [event for event in events if event["type"] == "done"][-1]
+        self.assertEqual(done["messages"][1]["content"], "SM-2 adjusts intervals [S1].")
+        self.assertEqual(done["messages"][1]["citations"][0]["document_name"], "study-notes.txt")
+        self.assertEqual(len(self.repository.saved_turns), 1)
+
+    async def test_stream_reports_provider_failure_without_saving(self):
+        _, body = await asgi_request(
+            "POST", "/api/chat/sessions", b"{}", {"content-type": "application/json"}
+        )
+        session_id = json.loads(body)["id"]
+        self.provider.fail = True
+        status_code, body = await asgi_request(
+            "POST", f"/api/chat/sessions/{session_id}/messages/stream",
+            json.dumps({"question": "Question"}).encode(), {"content-type": "application/json"},
+        )
+        self.assertEqual(status_code, 200)
+        events = [json.loads(line[5:]) for line in body.decode().splitlines() if line.startswith("data:")]
+        self.assertEqual(events[-1]["type"], "error")
         self.assertEqual(self.repository.saved_turns, [])
 
     async def test_other_users_cannot_read_or_send_to_session(self):

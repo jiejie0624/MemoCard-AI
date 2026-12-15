@@ -19,6 +19,9 @@ class DashboardSummary(BaseModel):
     today_count: int
     upcoming_count: int
     next_review_at: datetime | None
+    # First-run progress: has the student started a chat or finished a review yet?
+    session_count: int = 0
+    reviewed_count: int = 0
 
 
 def get_dashboard_repository() -> CalendarRepository:

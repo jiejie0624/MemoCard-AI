@@ -3305,3 +3305,52 @@ html.vt-capable .workspace-main > * { animation: none; }
   ::view-transition-old(*),
   ::view-transition-new(*) { animation-duration: .01ms !important; }
 }
+
+/* --- First-run checklist and home overview -------------------------------- */
+.onboarding-card { margin-bottom: 22px; padding: clamp(18px, 2.6vw, 26px); border: 1px solid rgb(255 255 255 / 88%); border-radius: var(--radius-xl); background: rgb(255 255 255 / 92%); box-shadow: 0 14px 36px rgb(63 91 135 / 7%), 0 1px 3px rgb(63 91 135 / 4%); }
+.onboarding-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.onboarding-head .eyebrow { margin: 0 0 6px; color: #5e779d; }
+.onboarding-head h2 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
+.onboarding-count { flex: 0 0 auto; padding: 5px 11px; border-radius: var(--radius-pill); background: #eaf3ff; color: #2d6cc4; font-size: 12px; font-weight: 650; }
+.onboarding-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.onboarding-step { display: flex; align-items: center; gap: 13px; padding: 11px 13px; border: 1px solid #e6edf7; border-radius: var(--radius-lg); background: #fbfdff; }
+.onboarding-step.is-next { border-color: #c9defa; background: #f5f9ff; }
+.onboarding-step.is-done { opacity: .72; }
+.onboarding-check { width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: #e8f0fb; color: #4276c4; font-size: 12px; font-weight: 700; }
+.onboarding-step.is-done .onboarding-check { background: #e2f4ea; color: #1f7a4d; }
+.onboarding-step-copy { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
+.onboarding-step-copy strong { color: #223047; font-size: 13.5px; font-weight: 650; }
+.onboarding-step-copy span { color: #78859a; font-size: 12px; }
+.onboarding-action { flex: 0 0 auto; min-height: 36px; padding: 0 15px; font-size: 12.5px; }
+.home-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+.home-stat { display: grid; gap: 4px; padding: 16px 18px; border: 1px solid rgb(255 255 255 / 86%); border-radius: var(--radius-lg); background: rgb(255 255 255 / 74%); }
+.home-stat span { color: #6e7d93; font-size: 12px; }
+.home-stat strong { color: #1f2c42; font-size: 24px; font-weight: 680; letter-spacing: -.02em; }
+
+/* --- Streaming answers ----------------------------------------------------- */
+.chat-thinking-inline { margin: 0; color: #7a8799; font-size: 13px; }
+.chat-message-assistant.is-streaming .chat-message-content::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-left: 3px; border-radius: 1px; background: #4b8ee6; vertical-align: -2px; animation: chat-caret 1s steps(2) infinite; }
+@keyframes chat-caret { 50% { opacity: 0; } }
+.chat-composer .chat-stop-button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; font-size: 12.5px; }
+
+/* --- Review progress and answer comparison --------------------------------- */
+.review-progress-track { height: 4px; margin: -4px 0 14px; border-radius: 999px; background: #e2ecf8; overflow: hidden; }
+.review-progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #62a2f2, #2878e3); transition: width 240ms ease; }
+.review-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.review-compare-card, .review-compare .review-reference { padding: 13px 15px; border-radius: var(--radius-md); }
+.review-compare-card { border: 1px solid #e1e9f4; background: #f8fbff; }
+.review-compare .review-reference { border: 1px solid #cfe1fa; background: #f1f7ff; }
+.review-compare-card p:last-child { margin: 6px 0 0; color: #33425a; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-compare-card .review-compare-empty { color: #8b96a8; font-style: italic; }
+.review-missing { padding: 11px 14px; border: 1px solid #f3d9a8; border-radius: var(--radius-md); background: #fff9ee; }
+.review-missing .eyebrow { margin: 0 0 6px; color: #9a6a1c; }
+.review-missing ul { margin: 0; padding-left: 1.15em; display: grid; gap: 3px; color: #6f5420; font-size: 13px; line-height: 1.6; }
+.review-missing li::marker { color: #c98a22; }
+.review-shortcut-hint { margin: 10px 0 0; text-align: right; color: #96a1b2; font-size: 11px; }
+
+@media (max-width: 640px) {
+  .onboarding-step { flex-wrap: wrap; }
+  .onboarding-action { margin-left: 41px; }
+  .review-compare { grid-template-columns: minmax(0, 1fr); }
+  .review-shortcut-hint { text-align: left; }
+}

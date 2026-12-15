@@ -184,6 +184,7 @@ class AuthenticationTests(unittest.TestCase):
                 "/api/chat/sessions",
                 "/api/chat/sessions/{session_id}",
                 "/api/chat/sessions/{session_id}/messages",
+                "/api/chat/sessions/{session_id}/messages/stream",
                 "/api/flashcards/generate",
                 "/api/flashcards",
                 "/api/flashcards/{card_id}",

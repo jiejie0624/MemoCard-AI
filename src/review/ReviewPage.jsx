@@ -59,6 +59,7 @@ export default function ReviewPage({ date = null }) {
   // the student makes the call instead.
   const [verdict, setVerdict] = useState(null);
   const [answerDraft, setAnswerDraft] = useState("");
+  const [submittedAnswer, setSubmittedAnswer] = useState("");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [pendingReview, setPendingReview] = useState(readPendingReview);
@@ -110,6 +111,7 @@ export default function ReviewPage({ date = null }) {
     setRevealed(false);
     setVerdict(null);
     setAnswerDraft("");
+    setSubmittedAnswer("");
     setError("");
   }, [currentCard?.id]);
 
@@ -120,6 +122,7 @@ export default function ReviewPage({ date = null }) {
     setChecking(true);
     setError("");
     setLastScheduled("");
+    setSubmittedAnswer(answer);
     try {
       const result = await request(`/api/flashcards/${currentCard.id}/answer-check`, {
         method: "POST",
@@ -127,13 +130,17 @@ export default function ReviewPage({ date = null }) {
         // The model needs a moment; keep it below the point where a retry feels stalled.
         timeoutMs: 30000,
       });
-      setVerdict({ correct: result.correct === true, feedback: result.feedback || "" });
+      setVerdict({
+        correct: result.correct === true,
+        feedback: result.feedback || "",
+        missing_points: Array.isArray(result.missing_points) ? result.missing_points : [],
+      });
       setRevealed(true);
     } catch (requestError) {
       // Falling back to the student's own judgement keeps the review usable when the
       // provider is down; the answer is shown either way.
       setError(requestError.message);
-      setVerdict({ correct: null, feedback: "" });
+      setVerdict({ correct: null, feedback: "", missing_points: [] });
       setRevealed(true);
     } finally {
       setChecking(false);
@@ -141,7 +148,8 @@ export default function ReviewPage({ date = null }) {
   }
 
   function skipToAnswer() {
-    setVerdict({ correct: null, feedback: "" });
+    setSubmittedAnswer("");
+    setVerdict({ correct: null, feedback: "", missing_points: [] });
     setRevealed(true);
   }
 
@@ -191,6 +199,34 @@ export default function ReviewPage({ date = null }) {
     ? (verdict.correct ? QUALITY_CORRECT : QUALITY_WRONG)
     : null;
   const practiceCard = practice ? cards[practice.index] : null;
+  const completedInSession = Math.max(0, sessionTotal - dueCards.length);
+  const progressPercent = sessionTotal > 0
+    ? Math.min(100, Math.round((completedInSession / sessionTotal) * 100))
+    : 0;
+
+  // Keyboard shortcuts while the answer is revealed: 1/2 choose a rating, Enter moves on.
+  useEffect(() => {
+    if (!revealed || !currentCard || submittingQuality !== null) return undefined;
+    function handleKeyDown(event) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const tag = event.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON") return;
+      if (checkedQuality === null) {
+        if (event.key === "1") {
+          event.preventDefault();
+          submitReview(QUALITY_WRONG);
+        } else if (event.key === "2") {
+          event.preventDefault();
+          submitReview(QUALITY_CORRECT);
+        }
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        submitReview(checkedQuality);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [revealed, currentCard, submittingQuality, checkedQuality, pendingReview]);
 
   if (practiceCard) {
     return (
@@ -289,6 +325,18 @@ export default function ReviewPage({ date = null }) {
             </span>
             {currentCard.sources?.[0]?.document_name && <span>{currentCard.sources[0].document_name}</span>}
           </div>
+          {!date && sessionTotal > 0 && (
+            <div
+              className="review-progress-track"
+              role="progressbar"
+              aria-label={t("本次复习进度")}
+              aria-valuemin={0}
+              aria-valuemax={sessionTotal}
+              aria-valuenow={completedInSession}
+            >
+              <span style={{ width: progressPercent + "%" }} />
+            </div>
+          )}
 
           <article className="review-flashcard">
             <p className="eyebrow">{t("问题")}</p>
@@ -301,6 +349,12 @@ export default function ReviewPage({ date = null }) {
                   <textarea
                     value={answerDraft}
                     onChange={(event) => setAnswerDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault();
+                        event.currentTarget.form?.requestSubmit();
+                      }
+                    }}
                     rows={3}
                     maxLength={5000}
                     placeholder={t("用一句话或几个要点回答")}
@@ -329,47 +383,70 @@ export default function ReviewPage({ date = null }) {
                 {verdict && verdict.correct === null && (
                   <p className="review-verdict is-unknown" role="status">{t("暂时无法自动判断，请看参考答案后自己选择。")}</p>
                 )}
-                <div className="review-reference">
-                  <p className="eyebrow">{t("参考答案")}</p>
-                  <p>{currentCard.answer}</p>
+                {verdict?.missing_points?.length > 0 && (
+                  <div className="review-missing">
+                    <p className="eyebrow">{t("还差这些要点")}</p>
+                    <ul>
+                      {verdict.missing_points.map((point, index) => <li key={index}>{point}</li>)}
+                    </ul>
+                  </div>
+                )}
+                <div className="review-compare">
+                  <div className="review-compare-card">
+                    <p className="eyebrow">{t("你的答案")}</p>
+                    {submittedAnswer
+                      ? <p>{submittedAnswer}</p>
+                      : <p className="review-compare-empty">{t("这次没有作答，直接看了答案。")}</p>}
+                  </div>
+                  <div className="review-reference">
+                    <p className="eyebrow">{t("参考答案")}</p>
+                    <p>{currentCard.answer}</p>
+                  </div>
                 </div>
               </div>
             )}
           </article>
 
           {revealed && (
-            <div className="review-actions">
-              {/* Three levels instead of two: "partly right" keeps a half-recalled card
-                  from being scheduled exactly like a blank one. The AI verdict only
-                  highlights a suggestion; the student always makes the final call. */}
-              {(checkedQuality === null
-                ? [
-                    { quality: QUALITY_WRONG, label: t("我答错了") },
-                    { quality: QUALITY_CORRECT, label: t("我答对了") },
-                  ]
-                : [{ quality: checkedQuality, label: t("下一张") }]
-              ).map(({ quality, label }) => (
-                <button
-                  key={quality}
-                  className={quality === checkedQuality ? "primary-button" : "secondary-button"}
-                  type="button"
-                  onClick={() => submitReview(quality)}
-                  disabled={submittingQuality !== null}
-                >
-                  {submittingQuality === quality ? t("保存中…") : label}
-                </button>
-              ))}
-              {pendingForCurrent && (
-                <button
-                  className="text-button"
-                  type="button"
-                  onClick={() => submitReview(pendingReview.quality)}
-                  disabled={submittingQuality !== null}
-                >
-                  {t("重试上次评分")}
-                </button>
-              )}
-            </div>
+            <>
+              <div className="review-actions">
+                {/* Three levels instead of two: "partly right" keeps a half-recalled card
+                    from being scheduled exactly like a blank one. The AI verdict only
+                    highlights a suggestion; the student always makes the final call. */}
+                {(checkedQuality === null
+                  ? [
+                      { quality: QUALITY_WRONG, label: t("我答错了") },
+                      { quality: QUALITY_CORRECT, label: t("我答对了") },
+                    ]
+                  : [{ quality: checkedQuality, label: t("下一张") }]
+                ).map(({ quality, label }) => (
+                  <button
+                    key={quality}
+                    className={quality === checkedQuality ? "primary-button" : "secondary-button"}
+                    type="button"
+                    onClick={() => submitReview(quality)}
+                    disabled={submittingQuality !== null}
+                  >
+                    {submittingQuality === quality ? t("保存中…") : label}
+                  </button>
+                ))}
+                {pendingForCurrent && (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => submitReview(pendingReview.quality)}
+                    disabled={submittingQuality !== null}
+                  >
+                    {t("重试上次评分")}
+                  </button>
+                )}
+              </div>
+              <p className="review-shortcut-hint">
+                {checkedQuality === null
+                  ? t("快捷键：按 1 答错，按 2 答对")
+                  : t("按 Enter 继续下一张")}
+              </p>
+            </>
           )}
         </section>
       ) : (
