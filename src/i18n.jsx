@@ -150,23 +150,6 @@ Object.assign(en, {
   "本次复习进度": "Review progress",
   "快捷键：按 1 答错，按 2 答对": "Shortcuts: press 1 for missed, 2 for correct",
   "按 Enter 继续下一张": "Press Enter for the next card",
-  "开始使用": "GET STARTED",
-  "四步搭建你的学习空间": "Set up your study space in four steps",
-  "已完成 {done} / {total}": "{done} of {total} done",
-  "上传第一份学习资料": "Upload your first study material",
-  "支持 PDF、TXT 和 PPTX": "PDF, TXT and PPTX are supported",
-  "去上传": "Upload",
-  "向 AI 提一个问题": "Ask the AI a question",
-  "回答会附上资料来源": "Answers come with source citations",
-  "去提问": "Ask",
-  "保存第一张闪卡": "Save your first flashcard",
-  "从 AI 回答一键生成": "Generate one from any AI answer",
-  "去闪卡": "Open cards",
-  "完成第一次复习": "Finish your first review",
-  "写下答案，AI 帮你判断": "Write an answer and let AI check it",
-  "去复习": "Review",
-  "学习概况": "Study overview",
-  "已完成复习": "Reviews done",
 });
 
 function interpolate(value, params) {

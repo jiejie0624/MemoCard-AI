@@ -504,51 +504,6 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
     }
   }
 
-  // First-run checklist: the four steps that take an empty account to a finished
-  // review. Counts come from the summary endpoint so nothing extra has to be fetched.
-  const onboardingSteps = [
-    {
-      key: "documents",
-      done: (documentCount ?? 0) > 0,
-      title: "上传第一份学习资料",
-      hint: "支持 PDF、TXT 和 PPTX",
-      action: "去上传",
-      section: "documents",
-    },
-    {
-      key: "chat",
-      done: (summary?.session_count ?? 0) > 0,
-      title: "向 AI 提一个问题",
-      hint: "回答会附上资料来源",
-      action: "去提问",
-      section: "chat",
-    },
-    {
-      key: "flashcards",
-      done: (flashcardCount ?? 0) > 0,
-      title: "保存第一张闪卡",
-      hint: "从 AI 回答一键生成",
-      action: "去闪卡",
-      section: "flashcards",
-    },
-    {
-      key: "review",
-      done: (summary?.reviewed_count ?? 0) > 0,
-      title: "完成第一次复习",
-      hint: "写下答案，AI 帮你判断",
-      action: "去复习",
-      section: "review",
-    },
-  ];
-  const onboardingLoaded = documentCount !== null && flashcardCount !== null && !summaryLoading && !summaryError;
-  const onboardingDoneCount = onboardingSteps.filter((step) => step.done).length;
-  const onboardingNext = onboardingSteps.find((step) => !step.done) || null;
-
-  function openOnboardingStep(step) {
-    if (step.section === "review") setReviewDate(null);
-    navigateTo(step.section);
-  }
-
   return (
     <div className={`workspace-shell${activeSection === "chat" ? " has-chat" : ""}`}>
       <aside className="sidebar">
@@ -726,40 +681,16 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
             </div>
           </header>
 
-          {onboardingLoaded && onboardingNext && (
-            <section className="onboarding-card" aria-labelledby="onboarding-title">
-              <div className="onboarding-head">
-                <div>
-                  <p className="eyebrow">{t("开始使用")}</p>
-                  <h2 id="onboarding-title">{t("四步搭建你的学习空间")}</h2>
-                </div>
-                <span className="onboarding-count">
-                  {t("已完成 {done} / {total}", { done: onboardingDoneCount, total: onboardingSteps.length })}
-                </span>
+          {documentCount === 0 && flashcardCount === 0 && (
+            <section className="workspace-note" aria-labelledby="start-card-title">
+              <div className="note-mark" aria-hidden="true">✦</div>
+              <div>
+                <h2 id="start-card-title">{t("先上传第一份资料")}</h2>
+                <p>{t("上传课程资料后，这里会显示你的学习进度。")}</p>
+                <button className="primary-button" type="button" onClick={() => navigateTo("documents")}>
+                  {t("前往学习资料 →")}
+                </button>
               </div>
-              <ol className="onboarding-steps">
-                {onboardingSteps.map((step, index) => (
-                  <li
-                    key={step.key}
-                    className={`onboarding-step${step.done ? " is-done" : ""}${step.key === onboardingNext.key ? " is-next" : ""}`}
-                  >
-                    <span className="onboarding-check" aria-hidden="true">{step.done ? "✓" : index + 1}</span>
-                    <div className="onboarding-step-copy">
-                      <strong>{t(step.title)}</strong>
-                      <span>{t(step.hint)}</span>
-                    </div>
-                    {!step.done && (
-                      <button
-                        className={`${step.key === onboardingNext.key ? "primary-button" : "secondary-button"} onboarding-action`}
-                        type="button"
-                        onClick={() => openOnboardingStep(step)}
-                      >
-                        {t(step.action)}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ol>
             </section>
           )}
 
@@ -801,22 +732,16 @@ function Dashboard({ user, onUserUpdated, onLoggedOut }) {
             </div>
           </section>
 
-          {onboardingLoaded && !onboardingNext && (
-            <section className="home-stats" aria-label={t("学习概况")}>
-              <div className="home-stat">
-                <span>{t("学习资料")}</span>
-                <strong>{documentCount}</strong>
-              </div>
-              <div className="home-stat">
-                <span>{t("闪卡")}</span>
-                <strong>{flashcardCount}</strong>
-              </div>
-              <div className="home-stat">
-                <span>{t("已完成复习")}</span>
-                <strong>{summary?.reviewed_count ?? 0}</strong>
-              </div>
-            </section>
-          )}
+          <section className="workspace-note" aria-labelledby="workspace-note-title">
+            <div className="note-mark" aria-hidden="true">✦</div>
+            <div>
+              <h2 id="workspace-note-title">{t("学习资料入口已开放")}</h2>
+              <p>{t("资料上传、AI 问答、闪卡管理、间隔复习和复习日历都已接入。")}</p>
+              <button className="text-button home-documents-link" type="button" onClick={() => navigateTo("documents")}>
+                {t("前往学习资料 →")}
+              </button>
+            </div>
+          </section>
         </div>
         )}
       </main>
