@@ -3331,3 +3331,32 @@ html.vt-capable .workspace-main > * { animation: none; }
   .review-compare { grid-template-columns: minmax(0, 1fr); }
   .review-shortcut-hint { text-align: left; }
 }
+
+/* Short windows: the chat heading, outer padding and composer chrome were eating
+   most of the viewport, leaving only a few lines of the conversation visible.
+   Compact that chrome so the transcript keeps the height it needs. */
+@media (max-height: 780px) {
+  .workspace-main.is-chat {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .workspace-main.is-chat .chat-page { gap: 8px; }
+  .workspace-main.is-chat .chat-page-heading { align-items: center; margin-bottom: 0; }
+  .workspace-main.is-chat .chat-page-heading .eyebrow,
+  .workspace-main.is-chat .chat-page-heading p:last-child { display: none; }
+  .workspace-main.is-chat .chat-page-heading h1 { margin: 0; font-size: 20px; }
+  .workspace-main.is-chat .chat-new-button { min-height: 38px; }
+  .workspace-main.is-chat .chat-thread-topline {
+    min-height: 40px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .workspace-main.is-chat .chat-message-list {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  .workspace-main.is-chat .chat-composer {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+}
