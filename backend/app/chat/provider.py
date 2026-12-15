@@ -12,6 +12,10 @@ from urllib.request import Request, urlopen
 class ChatProviderError(RuntimeError):
     """A safe provider failure that does not expose credentials or response bodies."""
 
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class DeepSeekChatProvider:
     def complete(
@@ -46,7 +50,7 @@ class DeepSeekChatProvider:
             with urlopen(request, timeout=45) as response:
                 body = response.read(1_000_001)
         except HTTPError as error:
-            raise ChatProviderError(f"DeepSeek returned HTTP {error.code}") from error
+            raise ChatProviderError(f"DeepSeek returned HTTP {error.code}", error.code) from error
         except (TimeoutError, URLError, OSError) as error:
             raise ChatProviderError("DeepSeek could not be reached") from error
 
@@ -102,6 +106,6 @@ class DeepSeekChatProvider:
                     if delta:
                         yield delta
         except HTTPError as error:
-            raise ChatProviderError(f"DeepSeek returned HTTP {error.code}") from error
+            raise ChatProviderError(f"DeepSeek returned HTTP {error.code}", error.code) from error
         except (TimeoutError, URLError, OSError) as error:
             raise ChatProviderError("DeepSeek could not be reached") from error

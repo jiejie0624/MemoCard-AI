@@ -85,6 +85,8 @@ class FakeProvider:
     def __init__(self, answer="SM-2 adjusts intervals [S1]."):
         self.answer = answer
         self.fail = False
+        self.fail_once = False
+        self.fail_status = None
 
     def complete(self, messages):
         if self.fail:
@@ -93,6 +95,11 @@ class FakeProvider:
         return self.answer
 
     def stream(self, messages):
+        if self.fail_once:
+            self.fail_once = False
+            raise ChatProviderError("DeepSeek returned HTTP 429", 429)
+        if self.fail_status is not None:
+            raise ChatProviderError("DeepSeek returned HTTP 429", self.fail_status)
         if self.fail:
             raise ChatProviderError("provider unavailable")
         self.messages = messages
@@ -231,6 +238,37 @@ class ChatApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status_code, 200)
         events = [json.loads(line[5:]) for line in body.decode().splitlines() if line.startswith("data:")]
         self.assertEqual(events[-1]["type"], "error")
+        self.assertEqual(self.repository.saved_turns, [])
+
+    async def test_stream_retries_once_before_the_first_delta(self):
+        _, body = await asgi_request(
+            "POST", "/api/chat/sessions", b"{}", {"content-type": "application/json"}
+        )
+        session_id = json.loads(body)["id"]
+        self.provider.fail_once = True
+        status_code, body = await asgi_request(
+            "POST", f"/api/chat/sessions/{session_id}/messages/stream",
+            json.dumps({"question": "Question"}).encode(), {"content-type": "application/json"},
+        )
+        self.assertEqual(status_code, 200)
+        events = [json.loads(line[5:]) for line in body.decode().splitlines() if line.startswith("data:")]
+        self.assertEqual(events[-1]["type"], "done")
+        self.assertEqual(len(self.repository.saved_turns), 1)
+
+    async def test_stream_busy_failure_reports_a_busy_message(self):
+        _, body = await asgi_request(
+            "POST", "/api/chat/sessions", b"{}", {"content-type": "application/json"}
+        )
+        session_id = json.loads(body)["id"]
+        self.provider.fail_status = 429
+        status_code, body = await asgi_request(
+            "POST", f"/api/chat/sessions/{session_id}/messages/stream",
+            json.dumps({"question": "Question"}).encode(), {"content-type": "application/json"},
+        )
+        self.assertEqual(status_code, 200)
+        events = [json.loads(line[5:]) for line in body.decode().splitlines() if line.startswith("data:")]
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertEqual(events[-1]["detail"], "AI 服务当前较忙，请稍等几秒再试；本次提问尚未保存。")
         self.assertEqual(self.repository.saved_turns, [])
 
     async def test_other_users_cannot_read_or_send_to_session(self):

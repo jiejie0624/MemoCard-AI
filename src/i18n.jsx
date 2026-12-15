@@ -152,6 +152,20 @@ Object.assign(en, {
   "按 Enter 继续下一张": "Press Enter for the next card",
 });
 
+Object.assign(en, {
+  "AI 暂时无法回答，请稍后重试；本次提问尚未保存。": "The AI couldn't answer right now. Please try again; this question was not saved.",
+  "AI 服务当前较忙，请稍等几秒再试；本次提问尚未保存。": "The AI service is busy right now. Wait a few seconds and try again; this question was not saved.",
+  "暂时无法完成回答，请稍后重试。": "Couldn't finish the answer. Please try again.",
+  "没有可用于回答的已就绪资料，请先处理一份学习资料。": "No ready materials to answer from. Process a study material first.",
+  "回答没有完整返回，请重试。": "The answer didn't finish. Please try again.",
+  "暂时无法检查答案，请稍后重试。": "The answer couldn't be checked right now. Please try again.",
+  "闪卡不存在": "Flashcard not found",
+  "闪卡服务暂时不可用": "Flashcard service is temporarily unavailable",
+  "闪卡暂时无法删除": "The flashcard couldn't be deleted right now",
+  "闪卡暂时无法加载": "Flashcards couldn't load right now",
+  "闪卡操作失败，请稍后重试。": "The flashcard action failed. Please try again.",
+});
+
 function interpolate(value, params) {
   return value.replace(/\{(\w+)\}/g, (_, name) => String(params?.[name] ?? `{${name}}`));
 }

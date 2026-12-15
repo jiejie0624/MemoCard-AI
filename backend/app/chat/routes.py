@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -253,7 +254,7 @@ async def send_chat_message(
         logger.warning("DeepSeek chat request failed (%s)", str(error))
         raise HTTPException(
             status_code=502,
-            detail="AI 暂时无法回答，请稍后重试；本次提问尚未保存。",
+            detail=_provider_failure_detail(error),
         ) from error
     except Exception as error:
         logger.warning("Chat message could not be completed (%s)", type(error).__name__)
@@ -262,6 +263,17 @@ async def send_chat_message(
 
 def _sse_event(payload: dict) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+# Provider-side hiccups (rate limits, upstream 5xx, timeouts) are usually gone a
+# second later, so they get their own message instead of "try again later".
+BUSY_STATUS_CODES = {429, 500, 502, 503, 504}
+
+
+def _provider_failure_detail(error: ChatProviderError) -> str:
+    if error.status_code in BUSY_STATUS_CODES:
+        return "AI 服务当前较忙，请稍等几秒再试；本次提问尚未保存。"
+    return "AI 暂时无法回答，请稍后重试；本次提问尚未保存。"
 
 
 @router.post("/sessions/{session_id}/messages/stream")
@@ -285,16 +297,33 @@ async def stream_chat_message(
     async def event_stream():
         parts: list[str] = []
         sentinel = object()
+        for attempt in range(2):
+            try:
+                fragments = provider.stream(prompt)
+                while True:
+                    piece = await run_in_threadpool(next, fragments, sentinel)
+                    if piece is sentinel:
+                        break
+                    if not piece:
+                        continue
+                    parts.append(piece)
+                    yield _sse_event({"type": "delta", "text": piece})
+                break
+            except ChatProviderError as error:
+                # Retry once, but only while nothing has reached the browser: after the
+                # first delta a second attempt would duplicate visible text.
+                if parts or attempt == 1:
+                    logger.warning("DeepSeek chat stream failed (%s)", str(error))
+                    yield _sse_event({"type": "error", "detail": _provider_failure_detail(error)})
+                    return
+                logger.info("Retrying DeepSeek chat stream after %s", str(error))
+                await asyncio.sleep(0.6)
+            except Exception as error:
+                logger.warning("Chat stream could not finish (%s)", type(error).__name__)
+                yield _sse_event({"type": "error", "detail": "暂时无法完成回答，请稍后重试。"})
+                return
+
         try:
-            fragments = provider.stream(prompt)
-            while True:
-                piece = await run_in_threadpool(next, fragments, sentinel)
-                if piece is sentinel:
-                    break
-                if not piece:
-                    continue
-                parts.append(piece)
-                yield _sse_event({"type": "delta", "text": piece})
             answer = "".join(parts).strip()
             if not answer:
                 yield _sse_event({
@@ -309,12 +338,6 @@ async def stream_chat_message(
             rows = await run_in_threadpool(repository.list_messages, user.id, session_id)
             messages = [ChatMessage.model_validate(row).model_dump(mode="json") for row in rows]
             yield _sse_event({"type": "done", "messages": messages})
-        except ChatProviderError as error:
-            logger.warning("DeepSeek chat stream failed (%s)", str(error))
-            yield _sse_event({
-                "type": "error",
-                "detail": "AI 暂时无法回答，请稍后重试；本次提问尚未保存。",
-            })
         except Exception as error:
             logger.warning("Chat stream could not finish (%s)", type(error).__name__)
             yield _sse_event({"type": "error", "detail": "暂时无法完成回答，请稍后重试。"})
