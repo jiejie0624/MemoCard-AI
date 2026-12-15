@@ -2267,7 +2267,7 @@ a[role="button"]:active {
 .review-empty p { max-width: 430px; margin: 0 0 18px; color: #7a8698; font-size: 13px; line-height: 1.7; }
 /* Stacked actions in the empty state share one width so their edges line up. */
 .review-empty .primary-button,
-.review-empty .secondary-button { width: min(280px, 100%); }
+.review-empty .secondary-button { width: min(220px, 100%); }
 .review-empty button + button { margin-top: 10px; }
 .dashboard-next-review { color: #8290a4; font-size: 11px; }
 .review-copy .text-button { align-self: flex-start; margin-top: 4px; }

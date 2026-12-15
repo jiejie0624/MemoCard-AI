@@ -386,7 +386,7 @@ export default function ReviewPage({ date = null }) {
               type="button"
               onClick={() => { setPracticeRevealed(false); setPractice({ index: 0 }); }}
             >
-              {t("再练一遍（不计入排期）")}
+              {t("再练一遍")}
             </button>
           )}
         </section>

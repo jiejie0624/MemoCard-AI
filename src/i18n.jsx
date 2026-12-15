@@ -115,7 +115,7 @@ Object.assign(en, {
 
   "单个文件最大 15 MiB。旧式 PPT 暂不支持。": "Maximum 15 MiB per file. Legacy PPT is not supported.",
   "正在提取文字并整理来源 · 已用 {seconds} 秒": "Extracting text and organizing sources · {seconds}s",
-  "再练一遍（不计入排期）": "Practise again (not scheduled)",
+  "再练一遍": "Practise again",
   "练习模式": "Practice mode",
   "退出练习": "Leave practice",
   "练习不影响复习排期，随时可以退出。": "Practice does not change your schedule — leave whenever you like.",
