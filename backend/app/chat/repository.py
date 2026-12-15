@@ -183,7 +183,12 @@ class ChatRepository:
                 SELECT role, content
                 FROM chat_messages
                 WHERE user_id = %s AND session_id = %s
-                ORDER BY created_at DESC, id DESC
+                -- A turn writes its two rows in one transaction, so created_at ties.
+                -- Reading newest-first must put the answer before its question so the
+                -- reversed history ends with the assistant reply, never a stale question.
+                ORDER BY created_at DESC,
+                         CASE role WHEN 'assistant' THEN 0 ELSE 1 END,
+                         id DESC
                 LIMIT %s
                 """,
                 (user_id, session_id, limit),
