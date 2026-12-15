@@ -3042,6 +3042,35 @@ html[lang="en"] .auth-story p { max-width: 34ch; }
 .chat-message-content,
 .chat-page-heading p:last-child { text-wrap: pretty; }
 
+/* Assistant answers arrive as markdown; render them as structured reading blocks
+   instead of showing raw **, ### and - symbols in one plain paragraph. */
+.chat-message-assistant .chat-message-content { white-space: normal; }
+.answer-markdown { display: grid; gap: 10px; }
+.answer-markdown > * { margin: 0; }
+.answer-markdown p { line-height: 1.75; }
+.answer-markdown h2,
+.answer-markdown h3,
+.answer-markdown h4 { color: #1d2a40; line-height: 1.35; letter-spacing: -.015em; }
+.answer-markdown h2 { margin-top: 6px; font-size: 17px; }
+.answer-markdown h3 { margin-top: 4px; font-size: 15.5px; }
+.answer-markdown h4 { font-size: 14px; }
+.answer-markdown strong { color: #16233a; font-weight: 700; }
+.answer-markdown ul,
+.answer-markdown ol { display: grid; gap: 5px; padding-left: 1.35em; }
+.answer-markdown li { line-height: 1.7; }
+.answer-markdown li::marker { color: #5f93dd; font-weight: 650; }
+.answer-markdown code { padding: 1px 6px; border-radius: 6px; background: #eaf2ff; color: #2456a6; font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; font-size: .9em; }
+.answer-markdown .answer-code { padding: 12px 14px; border: 1px solid #dbe7f8; border-radius: 12px; background: #f5f9ff; color: #22344f; font-size: 12.5px; line-height: 1.55; overflow-x: auto; white-space: pre; }
+.answer-markdown .answer-code code { padding: 0; background: none; color: inherit; font-size: inherit; }
+.answer-markdown blockquote { padding: 2px 0 2px 12px; border-left: 3px solid #b7d1f5; color: #50617a; }
+.answer-markdown hr { width: 100%; height: 1px; border: 0; background: #e1e9f4; }
+.answer-table-wrap { overflow-x: auto; }
+.answer-markdown table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.answer-markdown th,
+.answer-markdown td { padding: 7px 10px; border: 1px solid #dfe8f5; text-align: left; vertical-align: top; line-height: 1.55; }
+.answer-markdown th { background: #eef5ff; color: #33486b; font-weight: 650; }
+.chat-citation-tag { display: inline-block; margin: 0 1px; padding: 0 5px; border-radius: 5px; background: #e6f0ff; color: #2c6bcb; font-size: 11px; font-weight: 650; line-height: 1.6; vertical-align: baseline; }
+
 /* A short first exchange should not leave a large empty pocket above the
    composer. Longer threads still grow and scroll with the page. */
 .chat-message-list { min-height: 0; }

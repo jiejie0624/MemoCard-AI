@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../api.js";
 import { useLanguage } from "../i18n.jsx";
+import AnswerMarkdown from "./AnswerMarkdown.jsx";
 import { chatRequest, formatSessionTitle } from "./chatApi.js";
 
 async function flashcardRequest(path, options = {}) {
@@ -305,7 +306,9 @@ export default function ChatPage({
                   </div>
                 ) : (
                   <>
-                    <div className="chat-message-content">{message.content}</div>
+                    <div className="chat-message-content">
+                      <AnswerMarkdown content={message.content} />
+                    </div>
                     <CitationList citations={message.citations} />
                     {message.citations?.length > 0 && (
                       <button className="text-button chat-generate-cards" type="button"
