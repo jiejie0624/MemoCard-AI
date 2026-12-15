@@ -12,6 +12,10 @@ import { switchPage } from "./pageTransition.js";
 import "./styles.css";
 
 const AUTH_API = "/api/auth";
+// The free API sleeps when idle and may need tens of seconds to wake, so auth
+// requests wait patiently and retry quietly instead of surfacing a cold start.
+const AUTH_TIMEOUT_MS = 45000;
+const AUTH_STARTING_MESSAGE = "服务正在启动，请稍等几秒再试一次。";
 
 // A short curated list instead of asking people to type an IANA identifier; the
 // account's own zone is added when it is not one of these.
@@ -52,15 +56,13 @@ function errorMessage(payload, status, path) {
     if (firstError?.loc?.includes("timezone")) return "请填写有效时区，例如 Asia/Kuala_Lumpur。";
     return "请检查填写的内容后再试。";
   }
-  if (status >= 500 && !payload) {
-    return "无法连接认证服务。请确认 FastAPI 正在运行，并检查本地数据库配置。";
-  }
-  if (status >= 500) return "认证服务暂时无法完成请求，请稍后再试。";
+  if (status >= 500 && !payload) return AUTH_STARTING_MESSAGE;
+  if (status >= 500) return "服务有点忙，请稍后再试。";
   if (typeof detail === "string" && detail.length < 160) return detail;
   return "暂时无法完成请求，请稍后再试。";
 }
 
-async function requestAuth(path, { method = "GET", body } = {}) {
+async function requestAuth(path, { method = "GET", body, timeoutMs = AUTH_TIMEOUT_MS } = {}) {
   let response;
   try {
     response = await fetch(apiUrl(`${AUTH_API}${path}`), {
@@ -68,10 +70,10 @@ async function requestAuth(path, { method = "GET", body } = {}) {
       credentials: "include",
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
-    throw new ApiError("无法连接认证服务。请确认 FastAPI 正在运行，并检查本地数据库配置。", 0);
+    throw new ApiError(AUTH_STARTING_MESSAGE, 0);
   }
 
   if (response.status === 204) return null;
@@ -87,6 +89,18 @@ async function requestAuth(path, { method = "GET", body } = {}) {
     throw new ApiError(errorMessage(payload, response.status, path), response.status);
   }
   return payload;
+}
+
+async function requestAuthWithRetry(path, options = {}, { attempts = 2, delayMs = 1500 } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await requestAuth(path, options);
+    } catch (error) {
+      const transient = error.status === 0 || error.status >= 500;
+      if (!transient || attempt >= attempts - 1) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
 }
 
 async function requestDashboardSummary() {
@@ -111,7 +125,7 @@ function Brand({ compact = false }) {
   );
 }
 
-function AuthPage({ onAuthenticated, connectionNotice }) {
+function AuthPage({ onAuthenticated }) {
   const { t } = useLanguage();
   const [mode, setMode] = useState("login");
   const [showPassword, setShowPassword] = useState(false);
@@ -135,7 +149,7 @@ function AuthPage({ onAuthenticated, connectionNotice }) {
     };
 
     try {
-      const user = await requestAuth(isRegistering ? "/register" : "/login", {
+      const user = await requestAuthWithRetry(isRegistering ? "/register" : "/login", {
         method: "POST",
         body: payload,
       });
@@ -202,10 +216,6 @@ function AuthPage({ onAuthenticated, connectionNotice }) {
                 {t("注册")}
               </button>
             </div>
-
-            {connectionNotice && !error && (
-              <p className="form-notice" role="status">{t(connectionNotice)}</p>
-            )}
 
             <form className="auth-form" onSubmit={handleSubmit}>
               {isRegistering && (
@@ -884,24 +894,35 @@ export default function App() {
   const { t } = useLanguage();
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [connectionNotice, setConnectionNotice] = useState("");
 
   useEffect(() => {
     let isCurrent = true;
-    requestAuth("/me")
-      .then((profile) => {
-        if (isCurrent) setUser(profile);
-      })
-      .catch((requestError) => {
-        if (!isCurrent || requestError.status === 401) return;
-        setConnectionNotice(requestError.message);
-      })
-      .finally(() => {
-        if (isCurrent) setCheckingSession(false);
-      });
+    let timer = null;
 
+    // Check the session quietly. A sleeping API is retried in the background, so
+    // the student just sees the sign-in page (or lands in the app once it wakes).
+    async function checkSession(attempt) {
+      try {
+        const profile = await requestAuth("/me", {
+          timeoutMs: attempt === 0 ? 8000 : AUTH_TIMEOUT_MS,
+        });
+        if (!isCurrent) return;
+        setUser(profile);
+        setCheckingSession(false);
+      } catch (requestError) {
+        if (!isCurrent) return;
+        if (attempt === 0) setCheckingSession(false);
+        if (requestError.status === 401) return;
+        if (attempt < 5) {
+          timer = setTimeout(() => { checkSession(attempt + 1); }, 4000);
+        }
+      }
+    }
+
+    checkSession(0);
     return () => {
       isCurrent = false;
+      if (timer) clearTimeout(timer);
     };
   }, []);
 
@@ -924,5 +945,5 @@ export default function App() {
     );
   }
 
-  return <AuthPage onAuthenticated={setUser} connectionNotice={connectionNotice} />;
+  return <AuthPage onAuthenticated={setUser} />;
 }

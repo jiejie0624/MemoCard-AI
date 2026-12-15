@@ -415,7 +415,6 @@ input:focus-visible {
 }
 
 .form-error,
-.form-notice,
 .dashboard-error {
   margin: 0;
   padding: 11px 12px;
@@ -429,13 +428,6 @@ input:focus-visible {
   border: 1px solid #f1d3d0;
   background: #fff8f7;
   color: #9d3733;
-}
-
-.form-notice {
-  margin-top: 16px;
-  border: 1px solid #e7ddbe;
-  background: #fffaf0;
-  color: #765b22;
 }
 
 .auth-footnote {
